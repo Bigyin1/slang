@@ -36,7 +36,6 @@
 #include "slang/util/BumpAllocator.h"
 #include "slang/util/Enum.h"
 #include "slang/util/Hash.h"
-#include "slang/util/ScopeGuard.h"
 
 #define STRINGIFY(x) #x
 #define MACRO_STRINGIFY(x) STRINGIFY(x)
@@ -202,75 +201,12 @@ nb::class_<Derived, Base> paramClass(nb::handle scope, const char* name) {
 namespace nanobind {
 namespace detail {
 
-// Returns the PEP 3118 buffer format character for an arithmetic type,
-// based on its size and signedness.
-template<typename T>
-constexpr char buffer_format_char() {
-    using U = std::remove_cv_t<T>;
-    if constexpr (std::is_same_v<U, bool>) {
-        return '?';
-    }
-    else if constexpr (std::is_floating_point_v<U>) {
-        if constexpr (sizeof(U) == 4)
-            return 'f';
-        else if constexpr (sizeof(U) == 8)
-            return 'd';
-        else
-            return 'g';
-    }
-    else if constexpr (std::is_integral_v<U>) {
-        constexpr bool s = std::is_signed_v<U>;
-        if constexpr (sizeof(U) == 1)
-            return s ? 'b' : 'B';
-        else if constexpr (sizeof(U) == 2)
-            return s ? 'h' : 'H';
-        else if constexpr (sizeof(U) == 4)
-            return s ? 'i' : 'I';
-        else if constexpr (sizeof(U) == 8)
-            return s ? 'q' : 'Q';
-        else
-            return '\0';
-    }
-    else {
-        return '\0';
-    }
-}
-
-// Returns {true, a span referencing the data contained by src} without copying
-// or converting the data if possible. Otherwise returns {false, an empty span}.
-template<typename T>
-    requires std::is_arithmetic_v<T>
-std::tuple<bool, std::span<T>> loadSpanFromBuffer(handle src) {
-    Py_buffer view;
-    int flags = PyBUF_STRIDES | PyBUF_FORMAT;
-    if (!std::is_const<T>::value)
-        flags |= PyBUF_WRITABLE;
-    if (PyObject_GetBuffer(src.ptr(), &view, flags) == 0) {
-        auto cleanup = ScopeGuard([&view] { PyBuffer_Release(&view); });
-        if (view.ndim == 1 && view.strides[0] == sizeof(T) && view.format &&
-            view.format[0] == buffer_format_char<std::remove_cv_t<T>>()) {
-            return {true, std::span<T>(static_cast<T*>(view.buf), view.shape[0])};
-        }
-    }
-    else {
-        // Clear the buffer error (failure is reported in the return value).
-        PyErr_Clear();
-    }
-    return {false, std::span<T>()};
-}
-// If T is not a numeric type, the buffer interface cannot be used.
-template<typename T>
-    requires(!std::is_arithmetic_v<T>)
-constexpr std::tuple<bool, std::span<T>> loadSpanFromBuffer(handle) {
-    return {false, std::span<T>()};
-}
-
 template<typename T>
 struct is_span : std::false_type {};
 template<typename T>
 struct is_span<std::span<T>> : std::true_type {};
 
-// Convert between std::span and a Python buffer or sequence.
+// Convert between std::span and a Python sequence.
 template<typename T>
 struct type_caster<std::span<T>> {
     using value_type = std::remove_cv_t<T>;
@@ -280,8 +216,6 @@ struct type_caster<std::span<T>> {
 
     static constexpr auto Name = const_name("span[") + make_caster<T>::Name + const_name("]");
 
-    // The span points into either the source Python buffer or `listCaster`,
-    // both of which live for the duration of the call.
     template<typename T_>
     using Cast = std::span<T>;
     template<typename T_>
@@ -290,14 +224,8 @@ struct type_caster<std::span<T>> {
     }
 
     bool from_python(handle src, uint32_t flags, cleanup_list* cleanup) noexcept {
-        // Attempt to reference a buffer, including np.ndarray and array.arrays.
-        bool loaded;
-        std::tie(loaded, value) = loadSpanFromBuffer<T>(src);
-        if (loaded)
-            return true;
-
-        // Otherwise try to convert a sequence. The resulting vector is a copy,
-        // so this is only allowed for spans of const elements.
+        // The vector owns a copy for the duration of the call, so only const
+        // spans can be constructed from Python sequences.
         if constexpr (std::is_const_v<T>) {
             if (listCaster.from_python(src, flags, cleanup)) {
                 std::vector<value_type>& v = listCaster.value;

@@ -128,7 +128,7 @@ The output website is located at `build/docs/html/`
 
 @section python-binding-builds Building Python Bindings
 
-This section contains instructions for building and installing the Python bindings, which are created with [pybind11](https://github.com/pybind/pybind11).
+The Python bindings use [nanobind](https://nanobind.readthedocs.io/) and require Python 3.10 or later.
 
 ## Steps
 
@@ -148,7 +148,8 @@ source venv/bin/activate
 pip install .
 
 # Option 2: Install Pyslang, caching build products across rebuilds:
-pip install pybind11 scikit-build-core
+pip install "nanobind>=3.0.1,<4" "nanobind-backend>=1.0" scikit-build-core \
+    "typing-extensions>=4.2; python_version < '3.11'"
 pip install . --no-build-isolation --config-settings build-dir=build/python_build
 @endcode
 

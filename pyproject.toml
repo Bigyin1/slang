@@ -25,7 +25,7 @@ classifiers = [
     "Topic :: Software Development :: Compilers",
     "Topic :: Software Development :: Libraries :: Python Modules",
 ]
-requires-python = ">=3.11"
+requires-python = ">=3.10"
 dependencies = ["nanobind-backend >= 1.0"]
 
 [project.urls]
@@ -45,6 +45,7 @@ requires = [
     "nanobind >= 3.0.1,<4",
     "nanobind-backend >= 1.0",
     "scikit-build-core",
+    "typing-extensions >= 4.2; python_version < '3.11'",  # nanobind stub generation
 ]
 build-backend = "scikit_build_core.build"
 
@@ -55,9 +56,8 @@ sdist.exclude = [".github", "./build", "./install", "./tests", "./tools"]
 wheel.packages = ["pyslang/pyslang"]
 wheel.install-dir = "pyslang"
 wheel.license-files = ["LICENSE"]
-# Split-mode extensions target the stable ABI; tag the wheel as cp311-abi3 so a
-# single wheel per platform covers Python 3.11+.
-wheel.py-api = "cp311"
+# A cp310-abi3 wheel covers Python 3.10 and later on the same platform.
+wheel.py-api = "cp310"
 
 [tool.scikit-build.cmake.define]
 SLANG_INCLUDE_TESTS = "OFF"
@@ -69,7 +69,7 @@ archs = ["auto64"]
 manylinux-x86_64-image = "manylinux_2_28"
 manylinux-aarch64-image = "manylinux_2_28"
 # A single abi3 build per platform covers all newer Python versions.
-build = "cp311-*"
+build = "cp310-*"
 skip = ["*musllinux*"]
 build-verbosity = 1
 test-command = "pytest {project}/pyslang/tests"
