@@ -44,17 +44,18 @@ add_custom_command(
   DEPENDS ${SCRIPTS_DIR}/syntax_gen.py ${SCRIPTS_DIR}/syntax.txt
   COMMENT "Generating syntax bindings")
 
-# Add the pyslang module via nanobind, built in "split mode": the compiled
-# nanobind runtime (libnanobind) is provided at runtime by the separate
-# `nanobind-backend` PyPI package instead of being linked in. This targets the
-# stable ABI (abi3), so a single wheel per platform covers all supported Python
-# versions. See https://nanobind.readthedocs.io/en/latest/split_mode.html
-# The extension uses nanobind's Python 3.10 stable ABI by default. For wheel
-# builds, nanobind reads the ABI floor from `wheel.py-api` in pyproject.toml.
+# PyPI's nanobind-backend wheels require a newer glibc than CentOS 7 provides.
+# Linux wheels link nanobind statically and use the build interpreter's ABI.
+# Other platforms use split mode and the Python 3.10 stable ABI.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  set(pyslang_nanobind_mode NB_STATIC)
+else()
+  set(pyslang_nanobind_mode BACKEND_MODULE nanobind_backend)
+endif()
+
 nanobind_add_module(
   pyslang
-  BACKEND_MODULE
-  nanobind_backend
+  ${pyslang_nanobind_mode}
   python/AnalysisBindings.cpp
   python/ASTBindings.cpp
   python/CompBindings.cpp
@@ -99,36 +100,38 @@ install(
 # matching copy from PyPI into the build tree and add it to the stub import
 # path.
 set(pyslang_stub_python_path "$<TARGET_FILE_DIR:pyslang>")
-execute_process(
-  COMMAND "${Python_EXECUTABLE}" -c "import nanobind_backend"
-  RESULT_VARIABLE nanobind_backend_missing
-  OUTPUT_QUIET ERROR_QUIET)
-if(nanobind_backend_missing)
-  set(nanobind_backend_dir "${CMAKE_CURRENT_BINARY_DIR}/nanobind_backend")
-  # Re-probe with the build-tree copy on the path so reconfigures don't
-  # re-fetch.
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
   execute_process(
-    COMMAND "${CMAKE_COMMAND}" -E env "PYTHONPATH=${nanobind_backend_dir}"
-            "${Python_EXECUTABLE}" -c "import nanobind_backend"
-    RESULT_VARIABLE nanobind_backend_absent
+    COMMAND "${Python_EXECUTABLE}" -c "import nanobind_backend"
+    RESULT_VARIABLE nanobind_backend_missing
     OUTPUT_QUIET ERROR_QUIET)
-  if(nanobind_backend_absent)
-    message(
-      STATUS
-        "pyslang: nanobind_backend not found; fetching it from PyPI for stub generation"
-    )
+  if(nanobind_backend_missing)
+    set(nanobind_backend_dir "${CMAKE_CURRENT_BINARY_DIR}/nanobind_backend")
+    # Re-probe with the build-tree copy on the path so reconfigures don't
+    # re-fetch.
     execute_process(
-      COMMAND "${Python_EXECUTABLE}" -m pip install --only-binary :all: --target
-              "${nanobind_backend_dir}" "nanobind-backend>=1.0"
-      RESULT_VARIABLE nanobind_backend_fetch_result)
-    if(NOT nanobind_backend_fetch_result EQUAL 0)
+      COMMAND "${CMAKE_COMMAND}" -E env "PYTHONPATH=${nanobind_backend_dir}"
+              "${Python_EXECUTABLE}" -c "import nanobind_backend"
+      RESULT_VARIABLE nanobind_backend_absent
+      OUTPUT_QUIET ERROR_QUIET)
+    if(nanobind_backend_absent)
       message(
-        FATAL_ERROR
-          "pyslang: failed to fetch nanobind-backend from PyPI. Install it into the "
-          "build environment (pip install nanobind-backend) and re-run CMake.")
+        STATUS
+          "pyslang: nanobind_backend not found; fetching it from PyPI for stub generation"
+      )
+      execute_process(
+        COMMAND "${Python_EXECUTABLE}" -m pip install --only-binary :all: --target
+                "${nanobind_backend_dir}" "nanobind-backend>=1.0"
+        RESULT_VARIABLE nanobind_backend_fetch_result)
+      if(NOT nanobind_backend_fetch_result EQUAL 0)
+        message(
+          FATAL_ERROR
+            "pyslang: failed to fetch nanobind-backend from PyPI. Install it into the "
+            "build environment (pip install nanobind-backend) and re-run CMake.")
+      endif()
     endif()
+    list(APPEND pyslang_stub_python_path "${nanobind_backend_dir}")
   endif()
-  list(APPEND pyslang_stub_python_path "${nanobind_backend_dir}")
 endif()
 
 nanobind_add_stub(

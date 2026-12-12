@@ -148,7 +148,8 @@ source venv/bin/activate
 pip install .
 
 # Option 2: Install Pyslang, caching build products across rebuilds:
-pip install "nanobind>=3.0.1,<4" "nanobind-backend>=1.0" scikit-build-core \
+pip install "nanobind>=3.0.1,<4" scikit-build-core \
+    "nanobind-backend>=1.0; sys_platform != 'linux'" \
     "typing-extensions>=4.2; python_version < '3.11'"
 pip install . --no-build-isolation --config-settings build-dir=build/python_build
 @endcode
