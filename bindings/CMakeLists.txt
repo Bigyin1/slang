@@ -49,18 +49,12 @@ add_custom_command(
 # `nanobind-backend` PyPI package instead of being linked in. This targets the
 # stable ABI (abi3), so a single wheel per platform covers all supported Python
 # versions. See https://nanobind.readthedocs.io/en/latest/split_mode.html
-#
-# The stable ABI floor is pinned to 3.11 (rather than nanobind's 3.10 default)
-# because pyslang.h's std::span buffer caster uses the Python buffer protocol
-# (PyObject_GetBuffer / Py_buffer), which only became part of the limited API in
-# CPython 3.11. Keep this in sync with `wheel.py-api` / `requires-python` in
-# pyproject.toml.
+# The extension uses nanobind's Python 3.10 stable ABI by default. For wheel
+# builds, nanobind reads the ABI floor from `wheel.py-api` in pyproject.toml.
 nanobind_add_module(
   pyslang
   BACKEND_MODULE
   nanobind_backend
-  STABLE_ABI_VERSION
-  3.11
   python/AnalysisBindings.cpp
   python/ASTBindings.cpp
   python/CompBindings.cpp
