@@ -3,6 +3,15 @@ description: "Build and upload Python distributions to PyPI"
 
 on:
   workflow_dispatch:
+    inputs:
+      target:
+        description: Where to send the built distributions
+        type: choice
+        options:
+          - artifacts
+          - testpypi
+          - pypi
+        default: artifacts
   release:
     types:
       - published
@@ -49,6 +58,7 @@ jobs:
 
   upload_test:
     name: Upload test
+    if: github.event_name == 'release' || inputs.target == 'testpypi'
     needs: [build_wheels, build_sdist]
     runs-on: ubuntu-latest
     environment: pypi-test
@@ -71,10 +81,17 @@ jobs:
     needs: [build_wheels, build_sdist]
     runs-on: ubuntu-latest
     environment: pypi
-    permissions:
-      id-token: write
-    if: github.event_name == 'workflow_dispatch'
+    permissions: {}
+    if: github.repository == 'Bigyin1/slang' && github.event_name == 'workflow_dispatch' && inputs.target == 'pypi'
     steps:
+    - name: Check PyPI credentials
+      env:
+        PYPI_API_TOKEN: ${{ secrets.PYPI_API_TOKEN }}
+      run: |
+        if [ -z "$PYPI_API_TOKEN" ]; then
+          echo "::error::Set the PYPI_API_TOKEN secret in the pypi environment."
+          exit 1
+        fi
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
         pattern: artifact-*
@@ -82,4 +99,6 @@ jobs:
         merge-multiple: true
     - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
       with:
+        password: ${{ secrets.PYPI_API_TOKEN }}
+        attestations: false
         verbose: true
