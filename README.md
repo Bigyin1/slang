@@ -46,7 +46,7 @@ If you're looking to use slang as a library, please read through the [developer 
 
 The project also includes Python bindings for the library, which can be installed via PyPI:
 ```
-pip install pyslang
+pip install pyslang-py310
 ```
 See the `pyslang` directory in this repository for tests and examples that show how to use the Python API.
 

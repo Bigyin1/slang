@@ -3,6 +3,15 @@ description: "Build and upload Python distributions to PyPI"
 
 on:
   workflow_dispatch:
+    inputs:
+      target:
+        description: Where to send the built distributions
+        type: choice
+        options:
+          - artifacts
+          - testpypi
+          - pypi
+        default: artifacts
   release:
     types:
       - published
@@ -23,14 +32,11 @@ jobs:
       with:
         path: dist/*.tar.gz
         name: artifact-sdist
+        if-no-files-found: error
 
-  build_wheels:
-    name: Wheels on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
+  build_macos:
+    name: macOS wheels
+    runs-on: macos-latest
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
@@ -45,11 +51,16 @@ jobs:
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         path: wheelhouse/*.whl
-        name: artifact-${{ matrix.os }}
+        name: artifact-macos
+        if-no-files-found: error
+
+  build_centos7:
+    uses: ./.github/workflows/python-centos7.yml
 
   upload_test:
     name: Upload test
-    needs: [build_wheels, build_sdist]
+    if: github.event_name == 'release' || inputs.target == 'testpypi'
+    needs: [build_macos, build_centos7, build_sdist]
     runs-on: ubuntu-latest
     environment: pypi-test
     permissions:
@@ -68,13 +79,20 @@ jobs:
 
   upload_official:
     name: Upload official
-    needs: [build_wheels, build_sdist]
+    needs: [build_macos, build_centos7, build_sdist]
     runs-on: ubuntu-latest
     environment: pypi
-    permissions:
-      id-token: write
-    if: github.event_name == 'workflow_dispatch'
+    permissions: {}
+    if: github.repository == 'Bigyin1/slang' && github.event_name == 'workflow_dispatch' && inputs.target == 'pypi'
     steps:
+    - name: Check PyPI credentials
+      env:
+        PYPI_API_TOKEN: ${{ secrets.PYPI_API_TOKEN }}
+      run: |
+        if [ -z "$PYPI_API_TOKEN" ]; then
+          echo "::error::Set the PYPI_API_TOKEN secret in the pypi environment."
+          exit 1
+        fi
     - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
         pattern: artifact-*
@@ -82,4 +100,6 @@ jobs:
         merge-multiple: true
     - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
       with:
+        password: ${{ secrets.PYPI_API_TOKEN }}
+        attestations: false
         verbose: true

@@ -8,8 +8,6 @@ source_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 wheelhouse=${1:?Pass an absolute path for the wheelhouse}
 work_dir=$(mktemp -d)
 python310=/opt/python/cp310-cp310/bin/python
-nanobind_version=3.0.1
-nanobind_revision=db4827f06f6f1680e5d4004c95fc8d69299dba8b
 
 test "$(getconf GNU_LIBC_VERSION)" = 'glibc 2.17'
 git config --global --add safe.directory "$source_dir"
@@ -29,25 +27,15 @@ export PIP_DISABLE_PIP_VERSION_CHECK=1
 
 "$python310" -m venv "$work_dir/build-env"
 export PATH="$work_dir/build-env/bin:$PATH"
-python -m pip install cmake==4.3.2 ninja scikit-build-core typing-extensions "nanobind==$nanobind_version"
+python -m pip install cmake==4.3.2 ninja
 
-# The published backend wheels require a newer glibc. Build the matching
-# CPython 3.10 backend from the same nanobind release as the extension.
-git clone --branch "v$nanobind_version" --depth 1 --recurse-submodules --shallow-submodules \
-    https://github.com/wjakob/nanobind.git "$work_dir/nanobind"
-test "$(git -C "$work_dir/nanobind" rev-parse HEAD)" = "$nanobind_revision"
-python -m pip wheel --no-build-isolation --no-deps --wheel-dir "$work_dir/backend" \
-    "$work_dir/nanobind/nanobind-backend"
-auditwheel repair --plat manylinux2014_x86_64 -w "$wheelhouse" "$work_dir/backend/"*.whl
-python -m pip install --no-index "$wheelhouse"/nanobind_backend-*.whl
-
-python -m pip wheel --no-build-isolation --no-deps --wheel-dir "$work_dir/pyslang" \
+python -m pip wheel --no-deps --wheel-dir "$work_dir/pyslang" \
     -Ccmake.define.SLANG_DEP_URL_PREFIX=https://github.com/ "$source_dir"
 auditwheel repair --plat manylinux2014_x86_64 -w "$wheelhouse" "$work_dir/pyslang/"*.whl
 
-# Test both repaired wheels in a fresh Python 3.10 environment on glibc 2.17.
+# Resolve and install the package by name in a fresh CentOS 7 environment.
 "$python310" -m venv "$work_dir/test-env"
 test_python="$work_dir/test-env/bin/python"
-"$test_python" -m pip install --no-index "$wheelhouse"/*.whl
+"$test_python" -m pip install --no-index --find-links "$wheelhouse" pyslang-py310
 "$test_python" -m pip install pytest
 "$test_python" -m pytest -p no:cacheprovider "$source_dir/pyslang/tests"

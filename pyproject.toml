@@ -4,7 +4,7 @@
 # ~~~
 
 [project]
-name = "pyslang"
+name = "pyslang-py310"
 version = "12.2.0"
 description = "Python bindings for slang, a library for compiling SystemVerilog"
 readme = { file = "README.md", content-type = "text/markdown" }
@@ -26,24 +26,22 @@ classifiers = [
     "Topic :: Software Development :: Libraries :: Python Modules",
 ]
 requires-python = ">=3.10"
-dependencies = ["nanobind-backend >= 1.0"]
+dependencies = ["nanobind-backend >= 1.0; sys_platform != 'linux'"]
 
 [project.urls]
 Homepage = "https://sv-lang.com/"
 Documentation = "https://sv-lang.com/pyslang/"
-Repository = "https://github.com/MikePopoloski/slang"
-Issues = "https://github.com/MikePopoloski/slang/issues"
+Repository = "https://github.com/Bigyin1/slang"
 Changelog = "https://github.com/MikePopoloski/slang/blob/master/CHANGELOG.md"
 
 [project.optional-dependencies]
 test = ["pytest", "pyright"]
 
 [build-system]
-# nanobind-backend is needed at build time so that nanobind's stub generator can
-# import the (split-mode) extension while producing pyslang.pyi.
+# Split-mode builds need nanobind-backend at build time for stub generation.
 requires = [
     "nanobind >= 3.0.1,<4",
-    "nanobind-backend >= 1.0",
+    "nanobind-backend >= 1.0; sys_platform != 'linux'",
     "scikit-build-core",
     "typing-extensions >= 4.2; python_version < '3.11'",  # nanobind stub generation
 ]
@@ -56,13 +54,18 @@ sdist.exclude = [".github", "./build", "./install", "./tests", "./tools"]
 wheel.packages = ["pyslang/pyslang"]
 wheel.install-dir = "pyslang"
 wheel.license-files = ["LICENSE"]
-# A cp310-abi3 wheel covers Python 3.10 and later on the same platform.
+# The split-mode extension has a Python 3.10 stable ABI.
 wheel.py-api = "cp310"
 
 [tool.scikit-build.cmake.define]
 SLANG_INCLUDE_TESTS = "OFF"
 SLANG_INCLUDE_TOOLS = "OFF"
 SLANG_INCLUDE_PYLIB = "ON"
+
+[[tool.scikit-build.overrides]]
+if.platform-system = "linux"
+# Linux links nanobind into the extension. Use the build interpreter's ABI.
+wheel.py-api = ""
 
 [tool.cibuildwheel]
 archs = ["auto64"]
