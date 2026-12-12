@@ -9,6 +9,7 @@
 
 #include <array>
 #include <cstring>
+#include <filesystem>
 #include <memory>
 #include <vector>
 
@@ -147,6 +148,13 @@ struct hash {
     uint64_t operator()(T const& obj) const
         noexcept(noexcept(std::declval<std::hash<T>>().operator()(std::declval<T const&>()))) {
         return std::hash<T>{}(obj);
+    }
+};
+
+template<>
+struct hash<std::filesystem::path> {
+    uint64_t operator()(const std::filesystem::path& path) const noexcept {
+        return std::filesystem::hash_value(path);
     }
 };
 
